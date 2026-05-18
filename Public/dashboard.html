@@ -998,7 +998,7 @@
                 <div class="tab-header">
                     <div>
                         <h2>Dashboard Overview</h2>
-                        <p>Welcome back, Lakshay! Here's your account overview.</p>
+                        <p id="dashboard-greeting">Welcome back! Here's your account overview.</p>
                     </div>
                     <button class="btn btn-primary" onclick="refreshDashboard()">
                         <i class="fas fa-sync-alt"></i>
@@ -1129,13 +1129,13 @@
                     <div class="content-main">
                         <div class="card">
                             <div class="card-header">
-                                <h3>Contact Support</h3>
+                                <h3>Submit a Ticket</h3>
                             </div>
                             <div class="card-body">
                                 <form id="support-form">
                                     <div class="form-group">
                                         <label>Subject</label>
-                                        <input type="text" class="form-control" required>
+                                        <input type="text" class="form-control" placeholder="Briefly describe your issue" required>
                                     </div>
                                     <div class="form-group">
                                         <label>Priority</label>
@@ -1148,12 +1148,14 @@
                                     </div>
                                     <div class="form-group">
                                         <label>Message</label>
-                                        <textarea class="form-control" rows="5" required></textarea>
+                                        <textarea class="form-control" rows="5" placeholder="Describe your issue in detail" required></textarea>
                                     </div>
                                     <button type="submit" class="btn btn-primary">Submit Ticket</button>
                                 </form>
                             </div>
                         </div>
+                        <!-- Ticket History -->
+                        <div id="tickets-list" style="margin-top: 24px;"></div>
                     </div>
                     <div class="content-sidebar">
                         <div class="card">
@@ -1226,8 +1228,30 @@
                             </div>
                             <div class="card-body">
                                 <div class="security-actions">
-                                    <button class="btn btn-outline-primary">Change Password</button>
-                                    <button class="btn btn-outline-success">Enable 2FA</button>
+                                    <button id="change-password-btn" class="btn btn-outline-primary">
+                                        <i class="fas fa-key"></i> Change Password
+                                    </button>
+                                    <button class="btn btn-outline-success">
+                                        <i class="fas fa-shield-alt"></i> Enable 2FA
+                                    </button>
+                                </div>
+                                <!-- Password Change Form -->
+                                <div id="password-section" style="display:none; margin-top: 20px;">
+                                    <form id="password-form">
+                                        <div class="form-group">
+                                            <label>Current Password</label>
+                                            <input type="password" id="current-password" class="form-control" placeholder="Enter current password" required>
+                                        </div>
+                                        <div class="form-group">
+                                            <label>New Password</label>
+                                            <input type="password" id="new-password" class="form-control" placeholder="Enter new password" required minlength="6">
+                                        </div>
+                                        <div class="form-group">
+                                            <label>Confirm New Password</label>
+                                            <input type="password" id="confirm-password" class="form-control" placeholder="Confirm new password" required>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary">Change Password</button>
+                                    </form>
                                 </div>
                             </div>
                         </div>
@@ -1237,81 +1261,64 @@
         </div>
     </div>
 
+    <script src="js/api.js"></script>
     <script>
-        // Dashboard JavaScript
+        // Dashboard JavaScript — connected to real backend
         class Dashboard {
             constructor() {
                 this.currentTab = 'overview';
                 this.dashboardData = null;
+                this.api = new MyHostAPI();
                 this.init();
             }
 
             async init() {
-                this.loadMockData();
-                this.updateUI();
+                // Redirect to login if not authenticated
+                if (!this.api.isLoggedIn()) {
+                    window.location.href = '/login';
+                    return;
+                }
+
+                await this.loadDashboardData();
                 this.setupEventListeners();
             }
 
-            loadMockData() {
-                // Mock data for demonstration
-                this.dashboardData = {
-                    user: {
-                        id: '1',
-                        fullName: 'Lakshay',
-                        email: 'lakshaydiman21518@gmail.com',
-                        phone: '+91 7018321518 ',
-                        createdAt: '2025-01-15T00:00:00Z'
-                    },
-                    hostingAccounts: [{
-                        id: '1',
-                        planType: 'Premium',
-                        domainName: 'example.com',
-                        status: 'active',
-                        diskSpaceGb: 100,
-                        bandwidthGb: 1000,
-                        expiresAt: '2026-12-31T00:00:00Z'
-                    }, {
-                        id: '2',
-                        planType: 'Basic',
-                        domainName: 'mysite.com',
-                        status: 'active',
-                        diskSpaceGb: 25,
-                        bandwidthGb: 250,
-                        expiresAt: '2026-08-15T00:00:00Z'
-                    }],
-                    domains: [{
-                        id: '1',
-                        domainName: 'example.com',
-                        status: 'registered',
-                        price: 12.99,
-                        expiresAt: '2026-12-31T00:00:00Z'
-                    }, {
-                        id: '2',
-                        domainName: 'mysite.com',
-                        status: 'registered',
-                        price: 10.99,
-                        expiresAt: '2026-08-15T00:00:00Z'
-                    }],
-                    orders: [{
-                        id: '1001',
-                        planType: 'Premium Hosting',
-                        amount: 99.99,
-                        status: 'completed',
-                        createdAt: '2025-01-15T10:30:00Z'
-                    }, {
-                        id: '1002',
-                        planType: 'Domain Registration',
-                        amount: 12.99,
-                        status: 'completed',
-                        createdAt: '2025-01-10T14:20:00Z'
-                    }, {
-                        id: '1003',
-                        planType: 'Basic Hosting',
-                        amount: 49.99,
-                        status: 'pending',
-                        createdAt: '2025-01-20T09:15:00Z'
-                    }]
-                };
+            async loadDashboardData() {
+                try {
+                    this.showLoading(true);
+                    const response = await this.api.getDashboardData();
+                    if (response.success) {
+                        this.dashboardData = response.data;
+                        this.updateUI();
+                    } else {
+                        this.showAlert('Failed to load dashboard data.', 'error');
+                    }
+                } catch (error) {
+                    console.error('Dashboard load error:', error);
+                    if (error.message && error.message.includes('token')) {
+                        // Token expired — redirect to login
+                        localStorage.removeItem('authToken');
+                        localStorage.removeItem('user');
+                        window.location.href = '/login';
+                    } else {
+                        this.showAlert('Failed to connect to server. Is the server running?', 'error');
+                        // Fall back to cached user info
+                        const cachedUser = this.api.getCurrentUser();
+                        if (cachedUser) {
+                            this.dashboardData = {
+                                user: { fullName: cachedUser.fullName, email: cachedUser.email, phone: '', createdAt: new Date().toISOString() },
+                                hostingAccounts: [], orders: [], domains: [], tickets: []
+                            };
+                            this.updateUI();
+                        }
+                    }
+                } finally {
+                    this.showLoading(false);
+                }
+            }
+
+            showLoading(show) {
+                // You can add a global loading overlay here if desired
             }
 
             setupEventListeners() {
@@ -1327,101 +1334,103 @@
                 // Support form
                 const supportForm = document.getElementById('support-form');
                 if (supportForm) {
-                    supportForm.addEventListener('submit', (e) => {
+                    supportForm.addEventListener('submit', async (e) => {
                         e.preventDefault();
-                        this.handleSupportSubmit(e);
+                        await this.handleSupportSubmit(e);
                     });
                 }
 
                 // Profile form
                 const profileForm = document.getElementById('profile-form');
                 if (profileForm) {
-                    profileForm.addEventListener('submit', (e) => {
+                    profileForm.addEventListener('submit', async (e) => {
                         e.preventDefault();
-                        this.handleProfileSubmit(e);
+                        await this.handleProfileSubmit(e);
+                    });
+                }
+
+                // Change password button
+                const changePassBtn = document.getElementById('change-password-btn');
+                if (changePassBtn) {
+                    changePassBtn.addEventListener('click', () => {
+                        document.getElementById('password-section').style.display =
+                            document.getElementById('password-section').style.display === 'none' ? 'block' : 'none';
+                    });
+                }
+
+                // Password form
+                const passwordForm = document.getElementById('password-form');
+                if (passwordForm) {
+                    passwordForm.addEventListener('submit', async (e) => {
+                        e.preventDefault();
+                        await this.handlePasswordChange(e);
                     });
                 }
             }
 
             showTab(tabName) {
-                // Hide all tabs
-                document.querySelectorAll('.tab-content').forEach(tab => {
-                    tab.classList.remove('active');
-                });
-
-                // Show selected tab
+                document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
                 const selectedTab = document.getElementById(tabName + '-tab');
-                if (selectedTab) {
-                    selectedTab.classList.add('active');
-                }
+                if (selectedTab) selectedTab.classList.add('active');
 
-                // Update nav links
-                document.querySelectorAll('.nav-link').forEach(link => {
-                    link.classList.remove('active');
-                });
-
+                document.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active'));
                 const activeLink = document.querySelector(`[data-tab="${tabName}"]`);
-                if (activeLink) {
-                    activeLink.classList.add('active');
-                }
+                if (activeLink) activeLink.classList.add('active');
 
                 this.currentTab = tabName;
-                this.updateTabContent(tabName);
             }
 
             updateUI() {
+                if (!this.dashboardData) return;
                 this.updateUserInfo();
                 this.updateOverview();
                 this.updateHostingAccounts();
                 this.updateDomains();
                 this.updateOrders();
+                this.updateTickets();
             }
 
             updateUserInfo() {
                 const user = this.dashboardData.user;
-
-                // Update sidebar user info
                 const userName = document.getElementById('user-name');
                 const userEmail = document.getElementById('user-email');
+                if (userName) userName.textContent = user.fullName || user.full_name || 'User';
+                if (userEmail) userEmail.textContent = user.email || '';
 
-                if (userName) userName.textContent = user.fullName;
-                if (userEmail) userEmail.textContent = user.email;
-
-                // Update profile form
                 const profileName = document.getElementById('profile-name');
                 const profileEmail = document.getElementById('profile-email');
                 const profilePhone = document.getElementById('profile-phone');
+                if (profileName) profileName.value = user.fullName || user.full_name || '';
+                if (profileEmail) profileEmail.value = user.email || '';
+                if (profilePhone) profilePhone.value = user.phone || '';
 
-                if (profileName) profileName.value = user.fullName;
-                if (profileEmail) profileEmail.value = user.email;
-                if (profilePhone) profilePhone.value = user.phone;
+                // Update page greeting
+                const greeting = document.getElementById('dashboard-greeting');
+                if (greeting) greeting.textContent = `Welcome back, ${(user.fullName || user.full_name || 'User').split(' ')[0]}! Here's your account overview.`;
             }
 
             updateOverview() {
                 const data = this.dashboardData;
-
-                // Update stat cards
                 const activeHostingCount = document.getElementById('active-hosting-count');
                 const domainsCount = document.getElementById('domains-count');
                 const ordersCount = document.getElementById('orders-count');
                 const daysMember = document.getElementById('days-member');
 
                 if (activeHostingCount) {
-                    activeHostingCount.textContent = data.hostingAccounts.filter(h => h.status === 'active').length;
+                    activeHostingCount.textContent = (data.hostingAccounts || []).filter(h => h.status === 'active').length;
                 }
                 if (domainsCount) {
-                    domainsCount.textContent = data.domains.length;
+                    domainsCount.textContent = (data.domains || []).length;
                 }
                 if (ordersCount) {
-                    ordersCount.textContent = data.orders.length;
+                    ordersCount.textContent = (data.orders || []).length;
                 }
-                if (daysMember) {
-                    const createdDate = new Date(data.user.createdAt);
+                if (daysMember && data.user.createdAt) {
+                    const createdDate = new Date(data.user.createdAt || data.user.created_at);
                     const daysDiff = Math.floor((new Date() - createdDate) / (1000 * 60 * 60 * 24));
                     daysMember.textContent = daysDiff;
                 }
 
-                // Update recent activities
                 this.updateRecentActivities();
             }
 
@@ -1429,14 +1438,15 @@
                 const container = document.getElementById('recent-activities');
                 if (!container) return;
 
-                const orders = this.dashboardData.orders.slice(0, 5);
+                const orders = (this.dashboardData.orders || []).slice(0, 5);
 
                 if (orders.length === 0) {
                     container.innerHTML = `
                         <div class="empty-state">
                             <i class="fas fa-inbox"></i>
                             <h3>No Recent Activities</h3>
-                            <p>Your recent activities will appear here.</p>
+                            <p>Purchase a hosting plan or register a domain to get started.</p>
+                            <a href="/hosting" class="btn btn-primary"><i class="fas fa-server"></i> View Plans</a>
                         </div>
                     `;
                     return;
@@ -1444,8 +1454,9 @@
 
                 let html = '';
                 orders.forEach(order => {
-                    const date = this.formatDate(order.createdAt);
+                    const date = this.formatDate(order.created_at || order.createdAt);
                     const statusClass = this.getStatusClass(order.status);
+                    const amount = parseFloat(order.amount || 0).toFixed(2);
 
                     html += `
                         <div class="activity-item">
@@ -1453,7 +1464,7 @@
                                 <i class="fas fa-shopping-cart"></i>
                             </div>
                             <div class="activity-content">
-                                <h4>${order.planType}</h4>
+                                <h4>${order.plan_type || order.planType} — $${amount}</h4>
                                 <p>${date}</p>
                             </div>
                             <div class="activity-status ${statusClass}">
@@ -1466,33 +1477,19 @@
                 container.innerHTML = html;
             }
 
-            updateTabContent(tabName) {
-                switch (tabName) {
-                    case 'hosting':
-                        this.updateHostingAccounts();
-                        break;
-                    case 'domains':
-                        this.updateDomains();
-                        break;
-                    case 'orders':
-                        this.updateOrders();
-                        break;
-                }
-            }
-
             updateHostingAccounts() {
                 const container = document.getElementById('hosting-accounts-list');
                 if (!container) return;
 
-                const accounts = this.dashboardData.hostingAccounts;
+                const accounts = this.dashboardData.hostingAccounts || [];
 
                 if (accounts.length === 0) {
                     container.innerHTML = `
                         <div class="empty-state">
                             <i class="fas fa-server"></i>
                             <h3>No Hosting Accounts</h3>
-                            <p>You don't have any hosting accounts yet.</p>
-                            <button class="btn btn-primary">Get Hosting</button>
+                            <p>You don't have any active hosting plans yet.</p>
+                            <a href="/hosting" class="btn btn-primary"><i class="fas fa-plus"></i> Get Hosting</a>
                         </div>
                     `;
                     return;
@@ -1501,30 +1498,29 @@
                 let html = '';
                 accounts.forEach(account => {
                     const statusClass = this.getAccountStatusClass(account.status);
-                    const expiryDate = this.formatDate(account.expiresAt);
+                    const expiryDate = this.formatDate(account.expires_at || account.expiresAt);
+                    const planLabel = (account.plan_type || account.planType || '').replace('_', ' ').toUpperCase();
 
                     html += `
                         <div class="account-card">
                             <div class="account-header">
                                 <div>
-                                    <div class="account-title">${account.planType} Plan</div>
-                                    <div class="account-domain">Domain: ${account.domainName || 'Not assigned'}</div>
+                                    <div class="account-title">${planLabel} Plan</div>
+                                    <div class="account-domain">Domain: ${account.domain_name || account.domainName || 'Not assigned'}</div>
                                 </div>
                                 <div>
                                     <div class="account-status ${statusClass}">${account.status}</div>
-                                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
-                                        Expires: ${expiryDate}
-                                    </div>
+                                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Expires: ${expiryDate}</div>
                                 </div>
                             </div>
                             <div class="account-details">
                                 <div class="detail-item">
                                     <div class="detail-label">Storage</div>
-                                    <div class="detail-value">${account.diskSpaceGb} GB</div>
+                                    <div class="detail-value">${account.disk_space_gb || account.diskSpaceGb || 0} GB</div>
                                 </div>
                                 <div class="detail-item">
                                     <div class="detail-label">Bandwidth</div>
-                                    <div class="detail-value">${account.bandwidthGb} GB</div>
+                                    <div class="detail-value">${account.bandwidth_gb || account.bandwidthGb || 0} GB</div>
                                 </div>
                                 <div class="detail-item">
                                     <div class="detail-label">Status</div>
@@ -1542,15 +1538,15 @@
                 const container = document.getElementById('domains-list');
                 if (!container) return;
 
-                const domains = this.dashboardData.domains;
+                const domains = this.dashboardData.domains || [];
 
                 if (domains.length === 0) {
                     container.innerHTML = `
                         <div class="empty-state">
                             <i class="fas fa-globe"></i>
-                            <h3>No Domains</h3>
-                            <p>You don't have any domains registered yet.</p>
-                            <button class="btn btn-primary">Register Domain</button>
+                            <h3>No Domains Registered</h3>
+                            <p>Search and register your perfect domain name.</p>
+                            <a href="/domain" class="btn btn-primary"><i class="fas fa-search"></i> Search Domains</a>
                         </div>
                     `;
                     return;
@@ -1559,20 +1555,18 @@
                 let html = '';
                 domains.forEach(domain => {
                     const statusClass = this.getAccountStatusClass(domain.status);
-                    const expiryDate = domain.expiresAt ? this.formatDate(domain.expiresAt) : 'N/A';
+                    const expiryDate = domain.expires_at ? this.formatDate(domain.expires_at) : 'N/A';
 
                     html += `
                         <div class="account-card">
                             <div class="account-header">
                                 <div>
-                                    <div class="account-title">${domain.domainName}</div>
-                                    <div class="account-domain">${domain.price}/year</div>
+                                    <div class="account-title">${domain.domain_name || domain.domainName}</div>
+                                    <div class="account-domain">$${parseFloat(domain.price || 0).toFixed(2)}/year</div>
                                 </div>
                                 <div>
                                     <div class="account-status ${statusClass}">${domain.status}</div>
-                                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
-                                        Expires: ${expiryDate}
-                                    </div>
+                                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Expires: ${expiryDate}</div>
                                 </div>
                             </div>
                         </div>
@@ -1586,14 +1580,14 @@
                 const container = document.getElementById('orders-list');
                 if (!container) return;
 
-                const orders = this.dashboardData.orders;
+                const orders = this.dashboardData.orders || [];
 
                 if (orders.length === 0) {
                     container.innerHTML = `
                         <div class="empty-state">
                             <i class="fas fa-shopping-cart"></i>
-                            <h3>No Orders</h3>
-                            <p>You haven't placed any orders yet.</p>
+                            <h3>No Orders Yet</h3>
+                            <p>Your purchase history will appear here.</p>
                         </div>
                     `;
                     return;
@@ -1615,14 +1609,15 @@
                 `;
 
                 orders.forEach(order => {
-                    const date = this.formatDate(order.createdAt);
+                    const date = this.formatDate(order.created_at || order.createdAt);
                     const statusClass = this.getStatusClass(order.status);
+                    const amount = parseFloat(order.amount || 0).toFixed(2);
 
                     html += `
                         <tr>
                             <td>#${order.id}</td>
-                            <td>${order.planType}</td>
-                            <td>${order.amount}</td>
+                            <td>${(order.plan_type || order.planType || '').replace('_', ' ')}</td>
+                            <td>$${amount}</td>
                             <td><span class="activity-status ${statusClass}">${order.status}</span></td>
                             <td>${date}</td>
                         </tr>
@@ -1633,30 +1628,144 @@
                 container.innerHTML = html;
             }
 
-            handleSupportSubmit(e) {
-                const form = e.target;
-                const formData = new FormData(form);
+            updateTickets() {
+                const container = document.getElementById('tickets-list');
+                if (!container) return;
 
-                // Simulate form submission
-                this.showAlert('Support ticket submitted successfully!', 'success');
-                form.reset();
+                const tickets = this.dashboardData.tickets || [];
+
+                if (tickets.length === 0) {
+                    container.innerHTML = '<p style="color: var(--text-muted);">No support tickets yet.</p>';
+                    return;
+                }
+
+                let html = `
+                    <div class="table-container" style="margin-top:20px;">
+                        <table class="table">
+                            <thead><tr><th>#</th><th>Subject</th><th>Priority</th><th>Status</th><th>Date</th></tr></thead>
+                            <tbody>
+                `;
+
+                tickets.forEach(t => {
+                    const statusClass = this.getStatusClass(t.status === 'open' || t.status === 'in_progress' ? 'pending' : t.status === 'resolved' ? 'completed' : t.status);
+                    html += `<tr>
+                        <td>#${t.id}</td>
+                        <td>${t.subject}</td>
+                        <td>${t.priority}</td>
+                        <td><span class="activity-status ${statusClass}">${t.status}</span></td>
+                        <td>${this.formatDate(t.created_at)}</td>
+                    </tr>`;
+                });
+
+                html += '</tbody></table></div>';
+                container.innerHTML = html;
             }
 
-            handleProfileSubmit(e) {
+            async handleSupportSubmit(e) {
                 const form = e.target;
-                const formData = new FormData(form);
+                const subject = form.querySelector('input[type="text"]').value.trim();
+                const priority = form.querySelector('select').value;
+                const message = form.querySelector('textarea').value.trim();
 
-                // Update user data
-                const name = document.getElementById('profile-name').value;
-                const phone = document.getElementById('profile-phone').value;
+                if (!subject || !message) {
+                    this.showAlert('Please fill in all fields.', 'error');
+                    return;
+                }
 
-                this.dashboardData.user.fullName = name;
-                this.dashboardData.user.phone = phone;
+                const btn = form.querySelector('button[type="submit"]');
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting...';
 
-                // Update UI
-                document.getElementById('user-name').textContent = name;
+                try {
+                    const response = await this.api.submitTicket({ subject, message, priority });
+                    if (response.success) {
+                        this.showAlert(response.message || 'Support ticket submitted!', 'success');
+                        form.reset();
+                        // Refresh data to show new ticket
+                        await this.loadDashboardData();
+                    }
+                } catch (error) {
+                    this.showAlert(error.message || 'Failed to submit ticket.', 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Submit Ticket';
+                }
+            }
 
-                this.showAlert('Profile updated successfully!', 'success');
+            async handleProfileSubmit(e) {
+                const form = e.target;
+                const fullName = document.getElementById('profile-name').value.trim();
+                const phone = document.getElementById('profile-phone').value.trim();
+
+                if (!fullName) {
+                    this.showAlert('Full name is required.', 'error');
+                    return;
+                }
+
+                const btn = form.querySelector('button[type="submit"]');
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+
+                try {
+                    const response = await this.api.updateProfile({ fullName, phone });
+                    if (response.success) {
+                        // Update local state
+                        if (this.dashboardData) this.dashboardData.user.fullName = fullName;
+                        document.getElementById('user-name').textContent = fullName;
+                        // Update cached user
+                        const cached = this.api.getCurrentUser();
+                        if (cached) {
+                            cached.fullName = fullName;
+                            localStorage.setItem('user', JSON.stringify(cached));
+                        }
+                        this.showAlert('Profile updated successfully!', 'success');
+                    }
+                } catch (error) {
+                    this.showAlert(error.message || 'Failed to update profile.', 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Update Profile';
+                }
+            }
+
+            async handlePasswordChange(e) {
+                const form = e.target;
+                const currentPassword = document.getElementById('current-password').value;
+                const newPassword = document.getElementById('new-password').value;
+                const confirmPassword = document.getElementById('confirm-password').value;
+
+                if (!currentPassword || !newPassword || !confirmPassword) {
+                    this.showAlert('Please fill in all password fields.', 'error');
+                    return;
+                }
+
+                if (newPassword !== confirmPassword) {
+                    this.showAlert('New passwords do not match.', 'error');
+                    return;
+                }
+
+                if (newPassword.length < 6) {
+                    this.showAlert('Password must be at least 6 characters.', 'error');
+                    return;
+                }
+
+                const btn = form.querySelector('button[type="submit"]');
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Changing...';
+
+                try {
+                    const response = await this.api.changePassword({ currentPassword, newPassword });
+                    if (response.success) {
+                        this.showAlert('Password changed successfully!', 'success');
+                        form.reset();
+                        document.getElementById('password-section').style.display = 'none';
+                    }
+                } catch (error) {
+                    this.showAlert(error.message || 'Failed to change password.', 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = 'Change Password';
+                }
             }
 
             showAlert(message, type = 'success') {
@@ -1674,7 +1783,6 @@
 
                 alertContainer.insertAdjacentHTML('beforeend', alertHtml);
 
-                // Auto remove after 5 seconds
                 setTimeout(() => {
                     const alert = document.getElementById(alertId);
                     if (alert) alert.remove();
@@ -1682,148 +1790,62 @@
             }
 
             formatDate(dateString) {
+                if (!dateString) return 'N/A';
                 return new Date(dateString).toLocaleDateString('en-US', {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric'
+                    year: 'numeric', month: 'short', day: 'numeric'
                 });
             }
 
             getStatusClass(status) {
                 switch (status) {
-                    case 'completed':
-                    case 'active':
-                    case 'registered':
+                    case 'completed': case 'active': case 'registered': case 'resolved':
                         return 'status-completed';
-                    case 'pending':
+                    case 'pending': case 'open': case 'in_progress':
                         return 'status-pending';
-                    case 'failed':
-                    case 'suspended':
-                    case 'expired':
+                    case 'failed': case 'suspended': case 'expired': case 'cancelled': case 'closed':
                         return 'status-failed';
-                    default:
-                        return 'status-pending';
+                    default: return 'status-pending';
                 }
             }
 
             getAccountStatusClass(status) {
                 switch (status) {
-                    case 'active':
-                    case 'registered':
-                        return 'status-active';
-                    case 'suspended':
-                    case 'pending':
-                        return 'status-suspended';
-                    case 'expired':
-                        return 'status-expired';
-                    default:
-                        return 'status-suspended';
+                    case 'active': case 'registered': return 'status-active';
+                    case 'suspended': case 'pending': return 'status-suspended';
+                    case 'expired': case 'cancelled': return 'status-expired';
+                    default: return 'status-suspended';
                 }
             }
         }
 
         // Global functions
         function showTab(tabName) {
-            if (window.dashboard) {
-                window.dashboard.showTab(tabName);
-            }
+            if (window.dashboard) window.dashboard.showTab(tabName);
         }
 
-        function refreshDashboard() {
+        async function refreshDashboard() {
             if (window.dashboard) {
-                window.dashboard.showAlert('Dashboard refreshed successfully!', 'success');
-                // Simulate refresh by reloading data
-                window.dashboard.loadMockData();
-                window.dashboard.updateUI();
+                await window.dashboard.loadDashboardData();
+                window.dashboard.showAlert('Dashboard refreshed!', 'success');
             }
         }
 
         function logout() {
             if (confirm('Are you sure you want to logout?')) {
-                window.dashboard.showAlert('Logging out...', 'success');
-                // Clear any stored authentication data
                 localStorage.removeItem('authToken');
+                localStorage.removeItem('user');
+                localStorage.removeItem('selectedPlan');
                 sessionStorage.clear();
-
-                // Redirect to index.html after a short delay
-                setTimeout(() => {
-                    window.location.href = 'index.html';
-                }, 1000);
+                window.location.replace('/');
             }
         }
 
-        // Quick Actions redirect functions
-        function redirectToHosting() {
-            if (window.dashboard) {
-                window.dashboard.showAlert('Redirecting to hosting page...', 'success');
-            }
-            setTimeout(() => {
-                window.location.href = 'hosting.html';
-            }, 2000);
-        }
+        function redirectToHosting() { window.location.href = '/hosting'; }
+        function redirectToDomain() { window.location.href = '/domain'; }
+        function redirectToContact() { window.location.href = '/contact'; }
 
-        function redirectToDomain() {
-            if (window.dashboard) {
-                window.dashboard.showAlert('Redirecting to domain search...', 'success');
-            }
-            setTimeout(() => {
-                window.location.href = 'domain.html';
-            }, 2000);
-        }
-
-        function redirectToContact() {
-            if (window.dashboard) {
-                window.dashboard.showAlert('Redirecting to support center...', 'success');
-            }
-            setTimeout(() => {
-                window.location.href = 'contact.html';
-            }, 2000);
-        }
-
-        // Initialize dashboard when page loads
         document.addEventListener('DOMContentLoaded', function () {
-            console.log('Dashboard page loaded, initializing...');
             window.dashboard = new Dashboard();
-
-            // Add smooth scrolling for any anchor links
-            document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-                anchor.addEventListener('click', function (e) {
-                    e.preventDefault();
-                    const target = document.querySelector(this.getAttribute('href'));
-                    if (target) {
-                        target.scrollIntoView({
-                            behavior: 'smooth'
-                        });
-                    }
-                });
-            });
-
-            // Add loading states to buttons
-            document.querySelectorAll('.btn').forEach(button => {
-                button.addEventListener('click', function () {
-                    if (!this.classList.contains('loading')) {
-                        const originalText = this.innerHTML;
-                        this.classList.add('loading');
-                        this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
-
-                        setTimeout(() => {
-                            this.classList.remove('loading');
-                            this.innerHTML = originalText;
-                        }, 1000);
-                    }
-                });
-            });
-
-            // Add hover effects to cards
-            document.querySelectorAll('.stat-card, .card, .account-card').forEach(card => {
-                card.addEventListener('mouseenter', function () {
-                    this.style.transform = 'translateY(-5px)';
-                });
-
-                card.addEventListener('mouseleave', function () {
-                    this.style.transform = 'translateY(0)';
-                });
-            });
         });
     </script>
 </body>

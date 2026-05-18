@@ -1,7 +1,8 @@
 // API Client for MyHost Frontend
 class MyHostAPI {
     constructor() {
-        this.baseURL = 'http://localhost:3000/api';
+        // Use relative path so it works from any origin
+        this.baseURL = '/api';
         this.token = localStorage.getItem('authToken');
     }
 
@@ -47,11 +48,10 @@ class MyHostAPI {
             localStorage.setItem('authToken', response.token);
             localStorage.setItem('user', JSON.stringify(response.user));
 
-            // Auto redirect to dashboard after successful registration
             UIHelper.showSuccess('Registration successful! Redirecting to dashboard...', null);
             setTimeout(() => {
-                window.location.href = 'dashboard.html';
-            }, 2000);
+                window.location.href = '/dashboard.html';
+            }, 1500);
         }
 
         return response;
@@ -68,11 +68,10 @@ class MyHostAPI {
             localStorage.setItem('authToken', response.token);
             localStorage.setItem('user', JSON.stringify(response.user));
 
-            // Auto redirect to dashboard after successful login
             UIHelper.showSuccess('Login successful! Redirecting to dashboard...', null);
             setTimeout(() => {
-                window.location.href = 'dashboard.html';
-            }, 2000);
+                window.location.href = '/dashboard.html';
+            }, 1500);
         }
 
         return response;
@@ -88,6 +87,7 @@ class MyHostAPI {
             localStorage.removeItem('currentUser');
             localStorage.removeItem('userProfile');
             localStorage.removeItem('userData');
+            localStorage.removeItem('selectedPlan');
             sessionStorage.clear();
 
             // Clear cookies if any
@@ -99,7 +99,7 @@ class MyHostAPI {
 
             // Force redirect and prevent going back
             setTimeout(() => {
-                window.location.replace('index.html');
+                window.location.replace('/');
             }, 1000);
         }
     }
@@ -139,6 +139,43 @@ class MyHostAPI {
     // Dashboard data
     async getDashboardData() {
         return await this.makeRequest('/dashboard');
+    }
+
+    // Domain register
+    async registerDomain(domainData) {
+        return await this.makeRequest('/domain/register', {
+            method: 'POST',
+            body: JSON.stringify(domainData)
+        });
+    }
+
+    // Submit support ticket
+    async submitTicket(ticketData) {
+        return await this.makeRequest('/tickets', {
+            method: 'POST',
+            body: JSON.stringify(ticketData)
+        });
+    }
+
+    // Get tickets
+    async getTickets() {
+        return await this.makeRequest('/tickets');
+    }
+
+    // Update profile
+    async updateProfile(profileData) {
+        return await this.makeRequest('/profile', {
+            method: 'PUT',
+            body: JSON.stringify(profileData)
+        });
+    }
+
+    // Change password
+    async changePassword(passwordData) {
+        return await this.makeRequest('/profile/password', {
+            method: 'PUT',
+            body: JSON.stringify(passwordData)
+        });
     }
 
     // Check if user is logged in
